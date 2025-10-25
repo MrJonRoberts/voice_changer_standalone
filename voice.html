@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dog Voice Changer</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+  <div id="root"></div>
+  
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    // Lucide icons as inline SVGs
+    const Mic = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" x2="12" y1="19" y2="22"/>
+      </svg>
+    );
+
+    const Square = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect width="18" height="18" x="3" y="3" rx="2"/>
+      </svg>
+    );
+
+    const Play = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <polygon points="5 3 19 12 5 21 5 3"/>
+      </svg>
+    );
+
+    const Pause = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect width="4" height="16" x="6" y="4"/>
+        <rect width="4" height="16" x="14" y="4"/>
+      </svg>
+    );
+
+    const Download = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" x2="12" y1="15" y2="3"/>
+      </svg>
+    );
+
+    const Dog = () => (
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 5.172C10 3.782 8.423 2.679 6.5 3c-2.823.47-4.113 6.006-4 7 .08.703 1.725 1.722 3.656 1 1.261-.472 1.96-1.45 2.344-2.5"/>
+        <path d="M14.267 5.172c0-1.39 1.577-2.493 3.5-2.172 2.823.47 4.113 6.006 4 7-.08.703-1.725 1.722-3.656 1-1.261-.472-1.855-1.45-2.239-2.5"/>
+        <path d="M8 14v.5"/>
+        <path d="M16 14v.5"/>
+        <path d="M11.25 16.25h1.5L12 17l-.75-.75Z"/>
+        <path d="M4.42 11.247A13.152 13.152 0 0 0 4 14.556C4 18.728 7.582 21 12 21s8-2.272 8-6.444c0-1.061-.162-2.2-.493-3.309m-9.243-6.082A8.801 8.801 0 0 1 12 5c.78 0 1.5.108 2.161.306"/>
+      </svg>
+    );
+
+    const Upload = () => (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" x2="12" y1="3" y2="15"/>
+      </svg>
+    );
+
+    const RotateCcw = () => (
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+        <path d="M3 3v5h5"/>
+      </svg>
+    );
+
+    function DogVoiceChanger() {
+      const [isRecording, setIsRecording] = useState(false);
+      const [isPlaying, setIsPlaying] = useState(false);
+      const [hasRecording, setHasRecording] = useState(false);
+      const [audioURL, setAudioURL] = useState(null);
+      const [fileName, setFileName] = useState(null);
+      
+      // Audio effect controls with defaults
+      const [pitch, setPitch] = useState(1.4);
+      const [speed, setSpeed] = useState(1.0);
+      const [bassBoost, setBassBoost] = useState(8);
+      const [midBoost, setMidBoost] = useState(12);
+      const [reverb, setReverb] = useState(0.3);
+      const [distortion, setDistortion] = useState(15);
+      
+      const mediaRecorderRef = useRef(null);
+      const audioContextRef = useRef(null);
+      const sourceNodeRef = useRef(null);
+      const chunksRef = useRef([]);
+      const animationRef = useRef(null);
+
+      useEffect(() => {
+        return () => {
+          if (audioContextRef.current) {
+            audioContextRef.current.close();
+          }
+          if (animationRef.current) {
+            cancelAnimationFrame(animationRef.current);
+          }
+        };
+      }, []);
+
+      const resetDefaults = () => {
+        setPitch(1.4);
+        setSpeed(1.0);
+        setBassBoost(8);
+        setMidBoost(12);
+        setReverb(0.3);
+        setDistortion(15);
+      };
+
+      const startRecording = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          mediaRecorderRef.current = new MediaRecorder(stream);
+          chunksRef.current = [];
+
+          mediaRecorderRef.current.ondataavailable = (e) => {
+            chunksRef.current.push(e.data);
+          };
+
+          mediaRecorderRef.current.onstop = () => {
+            const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+            const url = URL.createObjectURL(blob);
+            setAudioURL(url);
+            setHasRecording(true);
+            stream.getTracks().forEach(track => track.stop());
+          };
+
+          mediaRecorderRef.current.start();
+          setIsRecording(true);
+        } catch (err) {
+          alert('Microphone access denied. Please allow microphone access to record.');
+        }
+      };
+
+      const stopRecording = () => {
+        if (mediaRecorderRef.current && isRecording) {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+        }
+      };
+
+      const handleFileUpload = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          if (!file.type.startsWith('audio/')) {
+            alert('Please upload an audio file (MP3, WAV, etc.)');
+            return;
+          }
+          
+          const url = URL.createObjectURL(file);
+          setAudioURL(url);
+          setHasRecording(true);
+          setFileName(file.name);
+        }
+      };
+
+      const createReverbImpulse = (audioContext, duration, decay) => {
+        const sampleRate = audioContext.sampleRate;
+        const length = sampleRate * duration;
+        const impulse = audioContext.createBuffer(2, length, sampleRate);
+        const impulseL = impulse.getChannelData(0);
+        const impulseR = impulse.getChannelData(1);
+
+        for (let i = 0; i < length; i++) {
+          const n = length - i;
+          impulseL[i] = (Math.random() * 2 - 1) * Math.pow(n / length, decay);
+          impulseR[i] = (Math.random() * 2 - 1) * Math.pow(n / length, decay);
+        }
+        return impulse;
+      };
+
+      const playDogVoice = async () => {
+        if (!audioURL || isPlaying) return;
+
+        try {
+          setIsPlaying(true);
+          
+          const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+          audioContextRef.current = audioContext;
+
+          const response = await fetch(audioURL);
+          const arrayBuffer = await response.arrayBuffer();
+          const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+
+          const source = audioContext.createBufferSource();
+          source.buffer = audioBuffer;
+          sourceNodeRef.current = source;
+
+          // Apply pitch shift
+          source.playbackRate.value = pitch * speed;
+
+          // Bass boost
+          const lowShelf = audioContext.createBiquadFilter();
+          lowShelf.type = 'lowshelf';
+          lowShelf.frequency.value = 200;
+          lowShelf.gain.value = bassBoost;
+
+          // Mid frequency emphasis
+          const peaking = audioContext.createBiquadFilter();
+          peaking.type = 'peaking';
+          peaking.frequency.value = 1200;
+          peaking.Q.value = 2;
+          peaking.gain.value = midBoost;
+
+          // High-pass filter
+          const highPass = audioContext.createBiquadFilter();
+          highPass.type = 'highpass';
+          highPass.frequency.value = 150;
+
+          // Distortion
+          const distortionNode = audioContext.createWaveShaper();
+          distortionNode.curve = makeDistortionCurve(distortion);
+
+          // Reverb
+          const reverbNode = audioContext.createConvolver();
+          reverbNode.buffer = createReverbImpulse(audioContext, 2, 2);
+
+          const dryGain = audioContext.createGain();
+          const wetGain = audioContext.createGain();
+          
+          dryGain.gain.value = 1 - reverb;
+          wetGain.gain.value = reverb;
+
+          // Connect the audio chain
+          source.connect(highPass);
+          highPass.connect(lowShelf);
+          lowShelf.connect(peaking);
+          peaking.connect(distortionNode);
+          
+          // Split for dry/wet reverb mix
+          distortionNode.connect(dryGain);
+          distortionNode.connect(reverbNode);
+          reverbNode.connect(wetGain);
+          
+          dryGain.connect(audioContext.destination);
+          wetGain.connect(audioContext.destination);
+
+          source.onended = () => {
+            setIsPlaying(false);
+            audioContext.close();
+          };
+
+          source.start(0);
+        } catch (err) {
+          console.error('Error playing audio:', err);
+          setIsPlaying(false);
+        }
+      };
+
+      const makeDistortionCurve = (amount) => {
+        const samples = 44100;
+        const curve = new Float32Array(samples);
+        const deg = Math.PI / 180;
+        
+        for (let i = 0; i < samples; i++) {
+          const x = (i * 2) / samples - 1;
+          curve[i] = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
+        }
+        return curve;
+      };
+
+      const stopPlayback = () => {
+        if (sourceNodeRef.current) {
+          sourceNodeRef.current.stop();
+          sourceNodeRef.current = null;
+        }
+        if (audioContextRef.current) {
+          audioContextRef.current.close();
+          audioContextRef.current = null;
+        }
+        setIsPlaying(false);
+      };
+
+      const downloadRecording = () => {
+        if (!audioURL) return;
+        const a = document.createElement('a');
+        a.href = audioURL;
+        a.download = 'dog-voice.webm';
+        a.click();
+      };
+
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-amber-100 via-orange-50 to-yellow-100 p-8">
+          <div className="max-w-4xl mx-auto">
+            <div className="bg-white rounded-3xl shadow-2xl p-8">
+              <div className="text-center mb-8">
+                <div className="inline-block p-4 bg-orange-100 rounded-full mb-4">
+                  <Dog />
+                </div>
+                <h1 className="text-4xl font-bold text-gray-800 mb-2">
+                  Dog Voice Changer
+                </h1>
+                <p className="text-gray-600">
+                  Transform your voice into a cartoony dog voice!
+                </p>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6 mb-6">
+                <div className="space-y-6">
+                  <div className="bg-gradient-to-r from-orange-50 to-amber-50 rounded-2xl p-6 border-2 border-orange-200">
+                    <h3 className="font-semibold text-gray-800 text-center text-lg mb-4">
+                      🎤 Record Your Voice
+                    </h3>
+                    <div className="flex items-center justify-center gap-4 mb-4">
+                      {!isRecording ? (
+                        <button
+                          onClick={startRecording}
+                          className="flex items-center gap-2 px-6 py-3 bg-orange-500 hover:bg-orange-600 text-white rounded-full font-semibold shadow-lg transition-all transform hover:scale-105"
+                        >
+                          <Mic />
+                          Record
+                        </button>
+                      ) : (
+                        <button
+                          onClick={stopRecording}
+                          className="flex items-center gap-2 px-6 py-3 bg-red-500 hover:bg-red-600 text-white rounded-full font-semibold shadow-lg transition-all transform hover:scale-105 animate-pulse"
+                        >
+                          <Square />
+                          Stop
+                        </button>
+                      )}
+                    </div>
+                    
+                    {isRecording && (
+                      <div className="text-center">
+                        <div className="inline-flex items-center gap-2 text-red-600 font-medium">
+                          <div className="w-3 h-3 bg-red-600 rounded-full animate-pulse"></div>
+                          Recording...
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl p-6 border-2 border-purple-200">
+                    <h3 className="font-semibold text-gray-800 text-center text-lg mb-4">
+                      📁 Upload Audio
+                    </h3>
+                    <div className="flex items-center justify-center">
+                      <label className="flex items-center gap-2 px-6 py-3 bg-purple-500 hover:bg-purple-600 text-white rounded-full font-semibold shadow-lg transition-all transform hover:scale-105 cursor-pointer">
+                        <Upload />
+                        Choose File
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          onChange={handleFileUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                    {fileName && (
+                      <p className="text-center mt-3 text-sm text-gray-600 truncate px-4">
+                        <span className="font-medium">{fileName}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  {hasRecording && (
+                    <div className="bg-gradient-to-r from-blue-50 to-cyan-50 rounded-2xl p-6 border-2 border-blue-200 space-y-4">
+                      <h3 className="font-semibold text-gray-800 text-center text-lg">
+                        🎧 Playback
+                      </h3>
+                      
+                      <div className="flex items-center justify-center gap-3">
+                        {!isPlaying ? (
+                          <button
+                            onClick={playDogVoice}
+                            className="flex items-center gap-2 px-6 py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-full font-semibold shadow-lg transition-all transform hover:scale-105"
+                          >
+                            <Play />
+                            Play
+                          </button>
+                        ) : (
+                          <button
+                            onClick={stopPlayback}
+                            className="flex items-center gap-2 px-6 py-3 bg-gray-500 hover:bg-gray-600 text-white rounded-full font-semibold shadow-lg transition-all transform hover:scale-105"
+                          >
+                            <Pause />
+                            Stop
+                          </button>
+                        )}
+                        
+                        <button
+                          onClick={downloadRecording}
+                          className="flex items-center gap-2 px-6 py-3 bg-green-500 hover:bg-green-600 text-white rounded-full font-semibold shadow-lg transition-all transform hover:scale-105"
+                        >
+                          <Download />
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-gradient-to-r from-slate-50 to-gray-50 rounded-2xl p-6 border-2 border-slate-200">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-semibold text-gray-800 text-lg">
+                      🎛️ Audio Controls
+                    </h3>
+                    <button
+                      onClick={resetDefaults}
+                      className="flex items-center gap-1 px-3 py-1 text-sm bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-full transition-all"
+                      title="Reset to defaults"
+                    >
+                      <RotateCcw />
+                      Reset
+                    </button>
+                  </div>
+                  
+                  <div className="space-y-5">
+                    <div>
+                      <div className="flex justify-between mb-2">
+                        <label className="text-sm font-medium text-gray-700">Pitch</label>
+                        <span className="text-sm text-gray-600">{pitch.toFixed(2)}x</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.5"
+                        max="2.5"
+                        step="0.1"
+                        value={pitch}
+                        onChange={(e) => setPitch(parseFloat(e.target.value))}
+                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-orange-500"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Higher = more cartoony</p>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-2">
+                        <label className="text-sm font-medium text-gray-700">Speed</label>
+                        <span className="text-sm text-gray-600">{speed.toFixed(2)}x</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.5"
+                        max="2.0"
+                        step="0.1"
+                        value={speed}
+                        onChange={(e) => setSpeed(parseFloat(e.target.value))}
+                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-purple-500"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Playback speed</p>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-2">
+                        <label className="text-sm font-medium text-gray-700">Bass Boost</label>
+                        <span className="text-sm text-gray-600">{bassBoost.toFixed(0)} dB</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="20"
+                        step="1"
+                        value={bassBoost}
+                        onChange={(e) => setBassBoost(parseFloat(e.target.value))}
+                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-500"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Deep "woof" quality</p>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-2">
+                        <label className="text-sm font-medium text-gray-700">Mid Boost</label>
+                        <span className="text-sm text-gray-600">{midBoost.toFixed(0)} dB</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="20"
+                        step="1"
+                        value={midBoost}
+                        onChange={(e) => setMidBoost(parseFloat(e.target.value))}
+                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-green-500"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Barky sharpness</p>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-2">
+                        <label className="text-sm font-medium text-gray-700">Reverb</label>
+                        <span className="text-sm text-gray-600">{(reverb * 100).toFixed(0)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={reverb}
+                        onChange={(e) => setReverb(parseFloat(e.target.value))}
+                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Echo/room effect</p>
+                    </div>
+
+                    <div>
+                      <div className="flex justify-between mb-2">
+                        <label className="text-sm font-medium text-gray-700">Distortion</label>
+                        <span className="text-sm text-gray-600">{distortion.toFixed(0)}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0"
+                        max="30"
+                        step="1"
+                        value={distortion}
+                        onChange={(e) => setDistortion(parseFloat(e.target.value))}
+                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-red-500"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Gritty texture</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-gray-50 rounded-xl p-6 text-sm text-gray-600">
+                <h4 className="font-semibold text-gray-800 mb-2">💡 Tips:</h4>
+                <ul className="space-y-1">
+                  <li>• Try pitch around 1.4-1.6 for classic cartoon dog voice</li>
+                  <li>• Increase bass and mid boost for more pronounced barking</li>
+                  <li>• Add reverb for larger, more room-like sound</li>
+                  <li>• Adjust speed independently to change tempo without affecting pitch</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.render(<DogVoiceChanger />, document.getElementById('root'));
+  </script>
+</body>
+</html>
